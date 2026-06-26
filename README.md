@@ -4,6 +4,10 @@ Un cube qui flotte. Cliquez une face : une goutte sonne et fait une ride. Chaque
 un instrument — les sons se cumulent et continuent seuls. Un jouet génératif ambient,
 contemplatif plutôt que performatif, dans l'esprit de *Bloom* (Eno / Chilvers).
 
+<p align="center">
+  <img src="docs/preview.png" alt="Lueur — cube génératif ambient en 3D, une face magenta scintillante de rides" width="720">
+</p>
+
 **▶ Démo live : https://philippe-l.github.io/lueur/**
 
 ## Contrôles
