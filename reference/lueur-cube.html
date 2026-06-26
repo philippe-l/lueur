@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Lueur — cube (3D)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --void-1:#0a0d1f; --void-2:#05060e;
+    --ink:#e7e9f5; --ink-dim:rgba(231,233,245,.42);
+    --line:rgba(231,233,245,.12);
+    --font:"Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;overflow:hidden;}
+  body{font-family:var(--font);color:var(--ink);touch-action:none;
+    background:radial-gradient(120% 90% at 50% 42%, var(--void-1), var(--void-2) 72%);}
+  #scene{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair;}
+
+  /* Légende des instruments (ouvre les réglages d'un instrument) */
+  #legend{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:center;flex-wrap:wrap;gap:.5rem;
+    padding:calc(.9rem + env(safe-area-inset-top)) 1rem 0;pointer-events:none;}
+  .leg{pointer-events:auto;display:flex;align-items:center;gap:.45rem;cursor:pointer;
+    border:1px solid var(--line);background:rgba(7,9,20,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    border-radius:999px;padding:.4rem .8rem;font-weight:300;letter-spacing:.2em;text-transform:lowercase;
+    font-size:.62rem;color:var(--ink-dim);transition:border-color .35s,color .35s,opacity .5s;opacity:.62;}
+  .leg:hover,.leg:focus-visible{opacity:1;border-color:rgba(231,233,245,.3);outline:none;}
+  .leg .dot{width:.5rem;height:.5rem;border-radius:50%;}
+
+  /* Dock global */
+  #dock{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;align-items:center;justify-content:center;
+    gap:1rem;flex-wrap:wrap;
+    padding:1rem env(safe-area-inset-right) calc(1rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    opacity:0;transition:opacity .8s ease;pointer-events:none;}
+  #dock.live{opacity:1;} #dock.idle{opacity:.16;}
+  .ctrl{pointer-events:auto;border:1px solid var(--line);background:rgba(7,9,20,.4);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--ink);font-family:var(--font);
+    font-weight:400;letter-spacing:.14em;text-transform:uppercase;font-size:.64rem;
+    padding:.65rem 1.15rem;border-radius:999px;cursor:pointer;transition:all .35s ease;}
+  .ctrl:hover,.ctrl:focus-visible{border-color:rgba(231,233,245,.34);outline:none;}
+  .dial{pointer-events:auto;display:flex;align-items:center;gap:.6rem;color:var(--ink-dim);
+    font-weight:300;letter-spacing:.14em;text-transform:uppercase;font-size:.6rem;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:120px;height:2px;border-radius:2px;
+    background:rgba(231,233,245,.18);outline:none;cursor:pointer;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:#cfe2ff;box-shadow:0 0 10px rgba(160,200,255,.6);}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border:none;border-radius:50%;
+    background:#cfe2ff;box-shadow:0 0 10px rgba(160,200,255,.6);}
+  .dial-cog{pointer-events:auto;display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:999px;
+    border:1px solid var(--line);background:rgba(7,9,20,.4);cursor:pointer;transition:border-color .35s;flex:none;margin-left:.1rem;}
+  .dial-cog:hover,.dial-cog:focus-visible{border-color:rgba(231,233,245,.34);outline:none;}
+  .dial-cog svg{width:.9rem;height:.9rem;stroke:var(--ink);stroke-width:1.3;fill:none;opacity:.85;}
+
+  /* Panneau de réglages (instrument OU généraux) */
+  #scrim{position:fixed;inset:0;z-index:25;background:rgba(3,4,10,.55);
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .35s;}
+  #scrim.open{opacity:1;pointer-events:auto;}
+  #panel{position:fixed;left:50%;bottom:50%;transform:translate(-50%,50%) scale(.96);z-index:26;
+    width:min(86vw,330px);max-height:82vh;display:flex;flex-direction:column;
+    border:1px solid var(--line);border-radius:1.1rem;
+    background:linear-gradient(180deg,rgba(16,20,40,.92),rgba(7,9,20,.94));
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    padding:1.4rem 1.4rem 1.1rem;opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;
+    box-shadow:0 24px 80px rgba(0,0,0,.5);}
+  #panel.open{opacity:1;pointer-events:auto;transform:translate(-50%,50%) scale(1);}
+  #panel h2{flex:none;font-weight:300;letter-spacing:.3em;text-transform:lowercase;text-indent:.3em;
+    font-size:.95rem;margin-bottom:1.2rem;text-align:center;}
+  #panelRows{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding-right:.3rem;margin-right:-.3rem;}
+  #panelFoot{flex:none;display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap;padding-top:1rem;}
+  .row{display:flex;flex-direction:column;gap:.45rem;margin-bottom:.85rem;}
+  .row label{display:flex;justify-content:space-between;gap:.6rem;font-weight:300;letter-spacing:.1em;
+    text-transform:uppercase;font-size:.58rem;color:var(--ink-dim);}
+  .row label .val{color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;}
+  .row input[type=range]{width:100%;}
+  .row select.sel{appearance:none;-webkit-appearance:none;background:rgba(7,9,20,.6);color:var(--ink);
+    border:1px solid var(--line);border-radius:.5rem;padding:.4rem .6rem;font-family:var(--font);
+    font-size:.66rem;letter-spacing:.05em;cursor:pointer;}
+  .sec-h{font-weight:400;letter-spacing:.18em;text-transform:uppercase;font-size:.54rem;color:var(--ink-dim);
+    margin:.55rem 0 .7rem;padding-bottom:.32rem;border-bottom:1px solid var(--line);}
+  .sec-h:first-child{margin-top:0;}
+
+  /* Intro */
+  #intro{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(120% 90% at 50% 38%, var(--void-1), var(--void-2) 70%);
+    transition:opacity 1.4s ease;gap:1.6rem;text-align:center;padding:2rem;}
+  #intro.gone{opacity:0;pointer-events:none;}
+  #intro h1{font-weight:300;letter-spacing:.52em;font-size:clamp(1.7rem,7vw,2.7rem);text-indent:.52em;opacity:.94;}
+  #intro p{font-weight:300;color:var(--ink-dim);max-width:27ch;line-height:1.65;
+    font-size:clamp(.85rem,3.6vw,1rem);letter-spacing:.02em;}
+  #begin{margin-top:.4rem;border:1px solid var(--line);background:transparent;color:var(--ink);
+    font-family:var(--font);font-weight:400;letter-spacing:.18em;text-transform:uppercase;font-size:.72rem;
+    padding:.95rem 2.4rem;border-radius:999px;cursor:pointer;transition:border-color .4s,background .4s;}
+  #begin:hover,#begin:focus-visible{border-color:rgba(231,233,245,.4);background:rgba(231,233,245,.04);outline:none;}
+
+  .hint{position:fixed;left:0;right:0;bottom:5rem;text-align:center;color:var(--ink-dim);
+    font-weight:300;font-size:.7rem;letter-spacing:.05em;z-index:14;opacity:0;transition:opacity 1s;}
+  .hint.show{opacity:1;}
+  /* légende persistante du contrôle non évident (tourner le cube) */
+  #dragHint{position:fixed;left:calc(1rem + env(safe-area-inset-left));bottom:calc(1rem + env(safe-area-inset-bottom));
+    z-index:14;display:flex;align-items:center;gap:.45rem;color:var(--ink-dim);
+    font-weight:300;font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;opacity:.45;pointer-events:none;}
+  #dragHint .key{display:inline-block;border:1px solid var(--line);border-radius:.35rem;padding:.18rem .45rem;
+    color:var(--ink);background:rgba(7,9,20,.4);letter-spacing:.06em;}
+  #toast{position:fixed;left:50%;bottom:6rem;z-index:40;transform:translateX(-50%) translateY(10px);
+    background:rgba(7,9,20,.88);border:1px solid var(--line);color:var(--ink);border-radius:999px;
+    padding:.5rem 1.1rem;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;
+    opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  @media (prefers-reduced-motion: reduce){#intro,#panel,#scrim{transition:opacity .2s;}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="legend"></div>
+
+<div id="hint" class="hint">Cliquez une face pour jouer.</div>
+
+<div id="dragHint"><span class="key">Espace</span><span>+ glisser · tourner</span></div>
+
+<div id="dock">
+  <div class="dial"><span>Densité</span><input id="density" type="range" min="0" max="1" step="0.01" value="0.4">
+    <button class="dial-cog" id="btnGlobal" aria-label="Réglages généraux"><svg viewBox="0 0 24 24"><line x1="4" y1="8" x2="20" y2="8"/><circle cx="15" cy="8" r="2.4"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="16" r="2.4"/></svg></button>
+  </div>
+  <button class="ctrl" id="btnCalm">Apaiser</button>
+</div>
+
+<div id="scrim"></div>
+<div id="panel">
+  <h2 id="panelTitle">face</h2>
+  <div id="panelRows"></div>
+  <div id="panelFoot"></div>
+</div>
+<div id="toast"></div>
+
+<div id="intro">
+  <h1>LUEUR</h1>
+  <p>Un cube qui flotte. Cliquez une face : une goutte sonne et fait une ride. Chaque face est un instrument — les sons se cumulent et continuent seuls. Espace + glisser pour le tourner.</p>
+  <button id="begin">Commencer</button>
+</div>
+
+<script>
+/* ============================================================
+   LUEUR — cube 3D (Three.js r128 + Web Audio API)
+   Même moteur audio que le proto 2D (presets validés).
+   Chaque face du cube = un canvas 2D (colonne "Lueur") posé en texture.
+   tap sur une face -> goutte (Y=hauteur, X=longueur) -> ride + note,
+   puis la goutte re-vit seule. Glisser = tourner le cube.
+   ============================================================ */
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp  = (a,b,t)=>a+(b-a)*t;
+const rand  = (a,b)=>a+Math.random()*(b-a);
+
+/* ---------- GAMME ---------- */
+let SCALE   = [0,3,5,7,10];
+let ROOT    = 115;
+let OCTAVES = 3;
+function noteFreq(yNorm, octaveOffset){
+  const steps = SCALE.length*OCTAVES;
+  const i   = clamp(Math.floor(yNorm*steps),0,steps-1);
+  const oct = Math.floor(i/SCALE.length)+octaveOffset;
+  const deg = SCALE[i%SCALE.length];
+  return ROOT*Math.pow(2,(oct*12+deg)/12);
+}
+
+/* ---------- INSTRUMENTS (presets validés) ---------- */
+const FACES = [
+  // 6 instruments, du grave à l'aigu — une couleur par face
+  { id:'bourdon', name:'bourdon', hue:280, wave:'sine',     partial:1.50, matiere:0.28, octave:-1,
+    bright:0.65, attack:0.55,  releaseScale:1.00, space:0.85, lifeMult:1.50, period:[9,16] },
+  { id:'nappe',  name:'nappe',  hue:205, wave:'sine',     partial:2.00, matiere:0.20, octave:0,
+    bright:1.00, attack:0.45,  releaseScale:1.25, space:0.72, lifeMult:1.30, period:[6,10] },
+  { id:'anche',  name:'anche',  hue:330, wave:'sawtooth', partial:2.00, matiere:0.40, octave:0,
+    bright:1.40, attack:0.08,  releaseScale:1.00, space:0.70, lifeMult:1.10, period:[4,8] },
+  { id:'cloche', name:'cloche', hue:149, wave:'triangle', partial:2.76, matiere:0.34, octave:1,
+    bright:2.33, attack:0.012, releaseScale:0.80, space:0.58, lifeMult:1.68, period:[6.6,12.4] },
+  { id:'verre',  name:'verre',  hue:165, wave:'square',   partial:3.01, matiere:0.08, octave:-1,
+    bright:2.10, attack:0.02,  releaseScale:0.62, space:0.82, lifeMult:1.81, period:[2.6,9.3] },
+  { id:'éclat',  name:'éclat',  hue:40,  wave:'sawtooth', partial:4.00, matiere:0.16, octave:2,
+    bright:2.20, attack:0.006, releaseScale:0.60, space:0.50, lifeMult:0.70, period:[2.2,4.5] },
+];
+
+/* ---------- AUDIO (identique au 2D) ---------- */
+let actx, master, comp, spaceIn;
+let conv, convWet, delay, fb, dlp, delWet;
+let VOICE_CAP = 18;
+let masterGain = 0.85;
+let irSeconds = 3.5, irDecay = 2.4;
+const voices = [];
+function rebuildIR(){ if(conv) conv.buffer = makeIR(irSeconds, irDecay); }
+
+function makeIR(seconds=3.5, decay=2.4){
+  const rate=actx.sampleRate, len=Math.floor(rate*seconds);
+  const ir=actx.createBuffer(2,len,rate);
+  for(let ch=0;ch<2;ch++){
+    const d=ir.getChannelData(ch);
+    for(let i=0;i<len;i++){ const t=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-t,decay); }
+  }
+  return ir;
+}
+
+function initAudio(){
+  actx = new (window.AudioContext||window.webkitAudioContext)();
+  master = actx.createGain(); master.gain.value = 0.0001;
+  comp = actx.createDynamicsCompressor();
+  comp.threshold.value=-16; comp.ratio.value=4; comp.attack.value=0.012; comp.release.value=0.3;
+  master.connect(comp); comp.connect(actx.destination);
+
+  spaceIn = actx.createGain();
+  conv = actx.createConvolver(); conv.buffer = makeIR(irSeconds, irDecay);
+  convWet = actx.createGain(); convWet.gain.value = 1.78;
+  spaceIn.connect(conv); conv.connect(convWet); convWet.connect(master);
+
+  delay = actx.createDelay(2.0); delay.delayTime.value=0.38;
+  fb = actx.createGain(); fb.gain.value=0.60;
+  dlp = actx.createBiquadFilter(); dlp.type='lowpass'; dlp.frequency.value=3900;
+  delWet = actx.createGain(); delWet.gain.value=0.52;
+  spaceIn.connect(delay); delay.connect(dlp); dlp.connect(fb); fb.connect(delay);
+  dlp.connect(delWet); delWet.connect(master);
+
+  master.gain.exponentialRampToValueAtTime(masterGain, actx.currentTime+2.2);
+}
+
+function killVoice(v, t){
+  try{
+    v.env.gain.cancelScheduledValues(t);
+    v.env.gain.setTargetAtTime(0.0001, t, 0.06);
+    v.oscs.forEach(o=>{ try{o.stop(t+0.25);}catch(e){} });
+  }catch(e){}
+}
+
+function playNote(face, freq, when, {length=4, gain=0.45, pan=0}={}){
+  while(voices.length>=VOICE_CAP){ const old=voices.shift(); killVoice(old, when); }
+
+  const o1=actx.createOscillator(); o1.type=face.wave; o1.frequency.value=freq;
+  const o2=actx.createOscillator(); o2.type=face.wave==='sine'?'sine':'triangle';
+  o2.frequency.value=freq*face.partial*1.001;
+  const o2g=actx.createGain(); o2g.gain.value=face.matiere;
+
+  const filt=actx.createBiquadFilter(); filt.type='lowpass';
+  filt.frequency.setValueAtTime(freq*6*face.bright, when);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(120,freq*1.4), when+length);
+
+  const env=actx.createGain(); env.gain.value=0.0001;
+  const pn=actx.createStereoPanner?actx.createStereoPanner():null;
+  if(pn) pn.pan.value=clamp(pan,-1,1);
+
+  o1.connect(filt); o2.connect(o2g); o2g.connect(filt); filt.connect(env);
+  const out = pn ? (env.connect(pn),pn) : env;
+  out.connect(master);
+  const sg=actx.createGain(); sg.gain.value=face.space; env.connect(sg); sg.connect(spaceIn);
+
+  const a=clamp(face.attack*(0.6+length/10),0.006,1.2);
+  env.gain.setValueAtTime(0.0001, when);
+  env.gain.exponentialRampToValueAtTime(gain, when+a);
+  env.gain.exponentialRampToValueAtTime(0.0001, when+length);
+
+  const stopAt=when+length+0.05;
+  o1.start(when); o2.start(when); o1.stop(stopAt); o2.stop(stopAt);
+
+  const v={env,oscs:[o1,o2]};
+  voices.push(v);
+  o1.onended=()=>{
+    const i=voices.indexOf(v); if(i>=0) voices.splice(i,1);
+    try{o1.disconnect();o2.disconnect();o2g.disconnect();filt.disconnect();env.disconnect();sg.disconnect();if(pn)pn.disconnect();}catch(e){}
+  };
+}
+
+/* ---------- SEEDS (la vie générative) — désormais par face de cube ---------- */
+let density = 0.4;
+let seedDecay = 0.84;
+const seeds = [];   // {cf, inst, x, y, freq, length, pan, life, next}
+function maxSeeds(){ return Math.round(lerp(6,26,density)); }
+function periodFor(inst){
+  const base = rand(inst.period[0], inst.period[1]);
+  return base * inst.lifeMult * lerp(1.9,0.55,density);
+}
+function addSeed(cf,inst,x,y,freq,length,pan){
+  const s={cf,inst,x,y,freq,length,pan,life:1,next:actx.currentTime+periodFor(inst)};
+  seeds.push(s);
+  while(seeds.length>maxSeeds()) seeds.shift();
+}
+function seedTick(){
+  if(!actx) return;
+  const t=actx.currentTime;
+  for(const s of seeds){
+    if(t>=s.next){
+      playNote(s.inst, s.freq, t+0.02, {length:s.length, gain:0.30*s.life, pan:s.pan});
+      spawnRipple(s.cf, s.x, s.y, s.length, 0.75*s.life);
+      s.life*=seedDecay;
+      s.next = t + periodFor(s.inst);
+    }
+  }
+  for(let i=seeds.length-1;i>=0;i--) if(seeds[i].life<0.12) seeds.splice(i,1);
+}
+setInterval(seedTick, 70);
+
+/* ============================================================
+   VISUEL — 6 canvas (un par face) rendus en textures sur le cube
+   ============================================================ */
+const FSIZE = 512;
+// materialIndex BoxGeometry : 0:+X 1:-X 2:+Y 3:-Y 4:+Z 5:-Z
+// 6 faces = 6 instruments distincts (faces opposées = couleurs contrastées) :
+// +X éclat · -X bourdon · +Y nappe · -Y anche · +Z cloche · -Z verre
+const CUBE_MAP = [5,0,1,2,3,4];
+const cubeFaces = [];   // {inst, canvas, ctx, tex, ripples[], dust[]}
+
+function makeFace(instIndex){
+  const inst=FACES[instIndex];
+  const canvas=document.createElement('canvas'); canvas.width=canvas.height=FSIZE;
+  const ctx=canvas.getContext('2d');
+  const dust=[]; for(let i=0;i<34;i++) dust.push({x:Math.random(),y:Math.random(),z:rand(0.3,1),s:rand(1.2,3.2)});
+  return {inst, canvas, ctx, tex:null, ripples:[], dust};
+}
+
+function spawnRipple(cf, x, y, length, intensity=1){
+  const f=cubeFaces[cf];
+  const maxR=clamp(FSIZE*0.12 + (length/8)*FSIZE*0.78, 16, FSIZE*0.95);
+  const dur=clamp(1.0+length*1.0, 1.0, 9);
+  f.ripples.push({hue:f.inst.hue, x, y, age:0, dur, maxR, intensity});
+}
+
+function drawFace(f, t, dt){
+  const ctx=f.ctx, hue=f.inst.hue, S=FSIZE, myIndex=cubeFaces.indexOf(f);
+  // fond teinté
+  ctx.globalCompositeOperation='source-over';
+  const g=ctx.createLinearGradient(0,0,0,S);
+  g.addColorStop(0,'#0a0d1f'); g.addColorStop(1,'#05060e');
+  ctx.fillStyle=g; ctx.fillRect(0,0,S,S);
+  const cg=ctx.createLinearGradient(0,0,0,S);
+  cg.addColorStop(0,`hsla(${hue},60%,50%,0.10)`);
+  cg.addColorStop(1,`hsla(${hue},60%,40%,0.0)`);
+  ctx.fillStyle=cg; ctx.fillRect(0,0,S,S);
+
+  ctx.globalCompositeOperation='lighter';
+  // poussières
+  const drift=reduceMotion?0.15:1;
+  for(const d of f.dust){
+    d.y -= dt*0.006*d.z*drift; if(d.y<0) d.y+=1;
+    const px=(d.x+Math.sin(t*0.05*d.z)*0.01)*S, py=d.y*S;
+    ctx.fillStyle=`rgba(150,165,220,${0.05+d.z*0.07})`;
+    ctx.fillRect(px,py,d.s,d.s);
+  }
+  // gouttes vivantes de cette face
+  for(const s of seeds){
+    if(s.cf!==myIndex) continue;
+    const pulse=0.6+0.4*Math.sin(t*1.6+s.x*0.05);
+    const rr=(4+6*s.life*pulse);
+    const grd=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,rr*4);
+    grd.addColorStop(0,`hsla(${hue},85%,72%,${0.24*s.life})`);
+    grd.addColorStop(1,`hsla(${hue},85%,60%,0)`);
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(s.x,s.y,rr*4,0,Math.PI*2); ctx.fill();
+  }
+  // rides
+  for(let i=f.ripples.length-1;i>=0;i--){
+    const b=f.ripples[i]; b.age+=dt; const p=b.age/b.dur;
+    if(p>=1){ f.ripples.splice(i,1); continue; }
+    const ease=1-Math.pow(1-p,2.4), alpha=(1-p)*b.intensity;
+    for(let r=0;r<3;r++){
+      const rr=b.maxR*ease - r*b.maxR*0.15; if(rr<=0) continue;
+      ctx.beginPath(); ctx.arc(b.x,b.y,rr,0,Math.PI*2);
+      ctx.lineWidth=Math.max(1.2,(1-p)*6*(1-r*0.25));
+      ctx.strokeStyle=`hsla(${b.hue},82%,${66-r*6}%,${alpha*(1-r*0.28)})`;
+      ctx.stroke();
+    }
+    if(p<0.5){
+      const ca=alpha*(1-p*2)*0.85, cr=b.maxR*0.5;
+      const cgr=ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,cr);
+      cgr.addColorStop(0,`hsla(${b.hue},92%,82%,${ca})`);
+      cgr.addColorStop(1,`hsla(${b.hue},92%,60%,0)`);
+      ctx.fillStyle=cgr; ctx.beginPath(); ctx.arc(b.x,b.y,cr,0,Math.PI*2); ctx.fill();
+    }
+  }
+  // surbrillance de la face survolée — repère franc "où cliquer"
+  if(myIndex===hoverFace){
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle=`hsla(${hue},80%,58%,0.07)`; ctx.fillRect(0,0,S,S);
+    ctx.lineWidth=10; ctx.strokeStyle=`hsla(${hue},88%,74%,0.6)`;
+    const m=16; ctx.strokeRect(m,m,S-2*m,S-2*m);
+  }
+  ctx.globalCompositeOperation='source-over';
+  f.tex.needsUpdate=true;
+}
+
+/* ---------- THREE.js ---------- */
+const canvas=document.getElementById('scene');
+const renderer=new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0,0,5);
+// cadre le cube ENTIER, centré, quelle que soit la forme de la fenêtre.
+// On encadre la SPHÈRE englobante (rayon = demi-diagonale du cube ≈ 1.73 + marge) :
+// distance = r / sin(demi-angle de vue), pour les deux axes.
+function fitCamera(){
+  const vFov=camera.fov*Math.PI/180;
+  const hFov=2*Math.atan(Math.tan(vFov/2)*camera.aspect);
+  const r=1.85;
+  const distV=r/Math.sin(vFov/2);
+  const distH=r/Math.sin(hFov/2);
+  camera.position.z=Math.max(distV,distH);
+}
+
+const cubeGroup=new THREE.Group(); scene.add(cubeGroup);
+const geo=new THREE.BoxGeometry(2,2,2);
+const mats=[];
+for(let i=0;i<6;i++){
+  const f=makeFace(CUBE_MAP[i]);
+  const tex=new THREE.CanvasTexture(f.canvas); tex.anisotropy=4; f.tex=tex;
+  cubeFaces.push(f);
+  mats.push(new THREE.MeshBasicMaterial({map:tex}));
+}
+const cubeMesh=new THREE.Mesh(geo, mats); cubeGroup.add(cubeMesh);
+// arêtes douces pour la lisibilité du volume
+const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),
+  new THREE.LineBasicMaterial({color:0xe7e9f5, transparent:true, opacity:0.18}));
+cubeGroup.add(edges);
+// orientation initiale : surtout de face (grande cible), léger biais pour lire le volume
+cubeGroup.rotation.set(-0.24, 0.42, 0);
+
+function resize(){
+  camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);   // (laisse Three régler la taille CSS du canvas)
+  fitCamera();
+}
+window.addEventListener('resize',resize); resize();
+
+let t0=performance.now()/1000, last=t0;
+const IDLE_SPEED=0.0016;          // vitesse de croisière (le cube "vit tout seul")
+let rotVel={x:0, y:IDLE_SPEED};   // au départ : tourne autour de Y
+function frame(now){
+  requestAnimationFrame(frame);
+  now/=1000; const t=now-t0, dt=Math.min(0.05,now-last); last=now;
+  if(!dragging){
+    cubeGroup.rotation.x += rotVel.x; cubeGroup.rotation.y += rotVel.y;
+    rotVel.x*=0.97; rotVel.y*=0.97;                 // un flick ralentit en douceur...
+    const sp=Math.hypot(rotVel.x, rotVel.y);        // ...puis garde une rotation continue
+    if(sp<IDLE_SPEED){                              // dans la direction du dernier geste
+      if(sp<1e-6){ rotVel.x=0; rotVel.y=IDLE_SPEED; }
+      else { const k=IDLE_SPEED/sp; rotVel.x*=k; rotVel.y*=k; }
+    }
+  }
+  for(const f of cubeFaces) drawFace(f, t, dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+/* ---------- INTERACTION : clic = jouer · Espace + glisser = tourner ---------- */
+let started=false;
+let spaceDown=false;
+const ray=new THREE.Raycaster();
+function pick(cx,cy){
+  const ndc=new THREE.Vector2((cx/window.innerWidth)*2-1, -(cy/window.innerHeight)*2+1);
+  ray.setFromCamera(ndc, camera);
+  const hits=ray.intersectObject(cubeMesh,false);
+  if(!hits.length) return null;
+  const h=hits[0];
+  return {mi:h.face.materialIndex, u:h.uv.x, v:h.uv.y, point:h.point};
+}
+function playPick(p){
+  const cf=p.mi, inst=cubeFaces[cf].inst;
+  const yNorm=clamp(p.v,0,1);
+  const localX=clamp(p.u,0,1);
+  const length=0.25*Math.pow(8/0.25, localX);     // gauche=court, droite=long
+  const freq=noteFreq(yNorm, inst.octave);
+  const pan=clamp(p.point.x/2*0.7, -1, 1);         // spatialisation selon la position monde
+  const x=localX*FSIZE, y=(1-yNorm)*FSIZE;
+  playNote(inst, freq, actx.currentTime+0.01, {length, gain:0.45, pan});
+  spawnRipple(cf, x, y, length, 1);
+  addSeed(cf, inst, x, y, freq, length, pan);
+  poke();
+}
+
+let dragging=false, lastX=0,lastY=0, hoverFace=-1;
+canvas.addEventListener('pointerdown', e=>{
+  if(!started) return;
+  if(panelOpen){ closePanel(); return; }
+  if(spaceDown){                                   // Espace tenu -> on tourne le cube
+    dragging=true; lastX=e.clientX; lastY=e.clientY; canvas.style.cursor='grabbing';
+    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+  } else {                                         // clic seul -> note immédiate
+    const p=pick(e.clientX,e.clientY); if(p) playPick(p);
+  }
+});
+canvas.addEventListener('pointermove', e=>{
+  if(dragging){
+    const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+    const k=0.006;
+    cubeGroup.rotation.y += dx*k; cubeGroup.rotation.x += dy*k;
+    rotVel.y = dx*k; rotVel.x = dy*k;     // l'élan du geste devient la rotation continue
+    return;
+  }
+  if(started && !panelOpen){ const p=pick(e.clientX,e.clientY); hoverFace = p?p.mi:-1; }
+});
+canvas.addEventListener('pointerup', ()=>{ if(dragging){ dragging=false; canvas.style.cursor=spaceDown?'grab':'crosshair'; } });
+canvas.addEventListener('pointercancel', ()=>{ dragging=false; canvas.style.cursor=spaceDown?'grab':'crosshair'; });
+canvas.addEventListener('pointerleave', ()=>{ hoverFace=-1; });
+
+window.addEventListener('keydown', e=>{
+  if(e.code==='Space' && started && !panelOpen){ spaceDown=true; if(!dragging) canvas.style.cursor='grab'; e.preventDefault(); }
+});
+window.addEventListener('keyup', e=>{
+  if(e.code==='Space'){ spaceDown=false; dragging=false; canvas.style.cursor='crosshair'; }
+});
+
+/* ============================================================
+   UI — légende, panneau (instrument / généraux), dock
+   ============================================================ */
+const legend=document.getElementById('legend');
+FACES.forEach((f,i)=>{
+  const b=document.createElement('button'); b.className='leg';
+  b.style.color=`hsla(${f.hue},55%,72%,.85)`;
+  const dot=document.createElement('span'); dot.className='dot'; dot.style.background=`hsl(${f.hue},70%,62%)`;
+  const nm=document.createElement('span'); nm.textContent=f.name;
+  b.appendChild(dot); b.appendChild(nm);
+  b.addEventListener('click',()=>openFacePanel(i));
+  legend.appendChild(b);
+});
+
+const scrim=document.getElementById('scrim');
+const panel=document.getElementById('panel');
+const panelTitle=document.getElementById('panelTitle');
+const panelRows=document.getElementById('panelRows');
+const panelFoot=document.getElementById('panelFoot');
+let panelOpen=false;
+
+const SCALES_MAP={
+  'penta mineure':[0,3,5,7,10],
+  'penta majeure':[0,2,4,7,9],
+  'majeure':[0,2,4,5,7,9,11],
+  'mineure nat.':[0,2,3,5,7,8,10],
+  'dorien':[0,2,3,5,7,9,10],
+  'lydien':[0,2,4,6,7,9,11],
+};
+let scaleName='penta mineure';
+
+function faceItems(f){
+  return [
+    {label:'Matière',   basic:true, get:()=>f.matiere,  set:v=>f.matiere=v,  min:0.02, max:0.6, step:0.01},
+    {label:'Brillance', basic:true, get:()=>f.bright,   set:v=>f.bright=v,   min:0.6,  max:3.0, step:0.01},
+    {label:'Espace',    basic:true, get:()=>f.space,    set:v=>f.space=v,    min:0,    max:1,   step:0.01},
+    {label:'Vie',       basic:true, get:()=>f.lifeMult, set:v=>f.lifeMult=v, min:0.4,  max:2.2, step:0.01},
+    {label:'Onde', type:'select', options:['sine','triangle','square','sawtooth'], get:()=>f.wave, set:v=>f.wave=v},
+    {label:'Partiel',       get:()=>f.partial,   set:v=>f.partial=v,             min:0.5,  max:6,   step:0.01},
+    {label:'Octave',        get:()=>f.octave,    set:v=>f.octave=Math.round(v),  min:-1,   max:3,   step:1},
+    {label:'Attaque',       get:()=>f.attack,    set:v=>f.attack=v,              min:0.004,max:1.2, step:0.002},
+    {label:'Pouls min (s)', get:()=>f.period[0], set:v=>f.period[0]=v,           min:1,    max:14,  step:0.1},
+    {label:'Pouls max (s)', get:()=>f.period[1], set:v=>f.period[1]=v,           min:1,    max:16,  step:0.1},
+    {label:'Teinte',        get:()=>f.hue,       set:v=>f.hue=Math.round(v),     min:0,    max:360, step:1},
+  ];
+}
+
+function globalSections(){
+  return [
+    {group:'Master', items:[
+      {label:'Volume', get:()=>masterGain, set:v=>{masterGain=v; if(master) master.gain.setTargetAtTime(v, actx.currentTime, 0.08);}, min:0, max:1, step:0.01},
+      {label:'Comp seuil (dB)', get:()=>comp.threshold.value, set:v=>comp.threshold.value=v, min:-60, max:0, step:1},
+      {label:'Comp ratio', get:()=>comp.ratio.value, set:v=>comp.ratio.value=v, min:1, max:20, step:0.5},
+      {label:'Comp attaque', get:()=>comp.attack.value, set:v=>comp.attack.value=v, min:0, max:0.2, step:0.001},
+      {label:'Comp release', get:()=>comp.release.value, set:v=>comp.release.value=v, min:0.02, max:1, step:0.01},
+    ]},
+    {group:'Espace (reverb + delay)', items:[
+      {label:'Reverb (wet)', get:()=>convWet.gain.value, set:v=>convWet.gain.value=v, min:0, max:2, step:0.01},
+      {label:'Reverb durée (s)', get:()=>irSeconds, set:v=>{irSeconds=v; rebuildIR();}, min:0.5, max:6, step:0.1},
+      {label:'Reverb decay', get:()=>irDecay, set:v=>{irDecay=v; rebuildIR();}, min:0.5, max:6, step:0.1},
+      {label:'Delay temps (s)', get:()=>delay.delayTime.value, set:v=>delay.delayTime.value=v, min:0, max:1.5, step:0.01},
+      {label:'Delay feedback', get:()=>fb.gain.value, set:v=>fb.gain.value=v, min:0, max:0.85, step:0.01},
+      {label:'Delay filtre (Hz)', get:()=>dlp.frequency.value, set:v=>dlp.frequency.value=v, min:200, max:8000, step:50},
+      {label:'Delay (wet)', get:()=>delWet.gain.value, set:v=>delWet.gain.value=v, min:0, max:1, step:0.01},
+    ]},
+    {group:'Gamme & vie', items:[
+      {label:'Note racine (Hz)', get:()=>ROOT, set:v=>ROOT=v, min:33, max:165, step:1},
+      {label:'Octaves', get:()=>OCTAVES, set:v=>OCTAVES=Math.round(v), min:2, max:6, step:1},
+      {label:'Gamme', type:'select', options:Object.keys(SCALES_MAP), get:()=>scaleName, set:v=>{scaleName=v; SCALE=SCALES_MAP[v];}},
+      {label:'Polyphonie max', get:()=>VOICE_CAP, set:v=>VOICE_CAP=Math.round(v), min:4, max:32, step:1},
+      {label:'Densité', get:()=>density, set:v=>{density=v; const el=document.getElementById('density'); if(el) el.value=v;}, min:0, max:1, step:0.01},
+      {label:'Décroissance seeds', get:()=>seedDecay, set:v=>seedDecay=v, min:0.6, max:0.98, step:0.01},
+    ]},
+  ];
+}
+
+function fmtVal(v,step){ const d= step>=1?0:step>=0.1?1:step>=0.01?2:3; return (+v).toFixed(d); }
+function makeRow(it){
+  const row=document.createElement('div'); row.className='row';
+  const lab=document.createElement('label');
+  const span=document.createElement('span'); span.textContent=it.label; lab.appendChild(span);
+  if(it.type==='select'){
+    row.appendChild(lab);
+    const sel=document.createElement('select'); sel.className='sel';
+    it.options.forEach(o=>{ const op=document.createElement('option'); op.value=o; op.textContent=o; sel.appendChild(op); });
+    sel.value=it.get(); sel.addEventListener('change',()=>it.set(sel.value));
+    row.appendChild(sel);
+  } else {
+    const val=document.createElement('span'); val.className='val'; val.textContent=fmtVal(it.get(),it.step);
+    lab.appendChild(val); row.appendChild(lab);
+    const inp=document.createElement('input'); inp.type='range';
+    inp.min=it.min; inp.max=it.max; inp.step=it.step; inp.value=it.get();
+    inp.addEventListener('input',()=>{ const v=parseFloat(inp.value); it.set(v); val.textContent=fmtVal(v,it.step); });
+    row.appendChild(inp);
+  }
+  return row;
+}
+
+let panelMode=null;
+function renderPanel(){
+  panelRows.innerHTML=''; panelFoot.innerHTML='';
+  if(panelMode.type==='face'){
+    const f=FACES[panelMode.i];
+    panelTitle.textContent=f.name; panelTitle.style.color=`hsl(${f.hue},60%,75%)`;
+    faceItems(f).filter(it=> panelMode.advanced || it.basic).forEach(it=> panelRows.appendChild(makeRow(it)));
+    const more=document.createElement('button'); more.className='ctrl';
+    more.textContent= panelMode.advanced ? 'Réglages simples' : 'Tous les réglages';
+    more.addEventListener('click',()=>{ panelMode.advanced=!panelMode.advanced; renderPanel(); });
+    panelFoot.appendChild(more);
+  } else {
+    panelTitle.textContent='réglages'; panelTitle.style.color='';
+    globalSections().forEach(sec=>{
+      const h=document.createElement('div'); h.className='sec-h'; h.textContent=sec.group; panelRows.appendChild(h);
+      sec.items.forEach(it=> panelRows.appendChild(makeRow(it)));
+    });
+    const cap=document.createElement('button'); cap.className='ctrl'; cap.textContent='Copier';
+    cap.addEventListener('click',doCapture); panelFoot.appendChild(cap);
+  }
+  const close=document.createElement('button'); close.className='ctrl'; close.textContent='Fermer';
+  close.addEventListener('click',closePanel); panelFoot.appendChild(close);
+}
+function openPanelEl(){ panelOpen=true; scrim.classList.add('open'); panel.classList.add('open'); panelRows.scrollTop=0; }
+function openFacePanel(i){ panelMode={type:'face', i, advanced:false}; renderPanel(); openPanelEl(); }
+function openGlobalPanel(){ if(!actx){ showToast('démarre le son d’abord'); return; } panelMode={type:'global'}; renderPanel(); openPanelEl(); poke(); }
+function closePanel(){ panelOpen=false; scrim.classList.remove('open'); panel.classList.remove('open'); }
+scrim.addEventListener('click',closePanel);
+
+const dock=document.getElementById('dock');
+const hint=document.getElementById('hint');
+let idleTimer=null;
+function poke(){
+  dock.classList.add('live'); dock.classList.remove('idle');
+  clearTimeout(idleTimer); idleTimer=setTimeout(()=>dock.classList.add('idle'),4000);
+}
+document.getElementById('density').addEventListener('input',e=>{ density=parseFloat(e.target.value); });
+document.getElementById('btnCalm').addEventListener('click',()=>{ seeds.length=0; poke(); });
+
+/* ---------- Capture des réglages (export JSON) ---------- */
+function captureConfig(){
+  return {
+    master:{ gain:+masterGain.toFixed(3) },
+    comp:{ threshold:comp.threshold.value, ratio:comp.ratio.value, attack:comp.attack.value, release:comp.release.value },
+    espace:{ reverbWet:convWet.gain.value, reverbSeconds:irSeconds, reverbDecay:irDecay,
+             delayTime:delay.delayTime.value, delayFeedback:fb.gain.value, delayFilterHz:dlp.frequency.value, delayWet:delWet.gain.value },
+    gamme:{ root:ROOT, octaves:OCTAVES, scale:scaleName, voiceCap:VOICE_CAP, density:+density.toFixed(2), seedDecay },
+    faces:FACES.map(f=>({...f})),
+  };
+}
+let toastTimer=null;
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1700);
+}
+function doCapture(){
+  const cfg=captureConfig(), json=JSON.stringify(cfg,null,2);
+  console.log('%cLUEUR — réglages capturés','color:#cfe2ff;font-weight:600', cfg);
+  console.log(json);
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(json).then(()=>showToast('réglages copiés'),()=>showToast('voir la console'));
+  } else showToast('voir la console');
+}
+const globalOpen=()=> panelOpen && panelMode && panelMode.type==='global';
+document.getElementById('btnGlobal').addEventListener('click',()=>{ globalOpen() ? closePanel() : openGlobalPanel(); });
+window.addEventListener('keydown',e=>{
+  if((e.key==='d'||e.key==='D') && !e.metaKey && !e.ctrlKey && !e.altKey){ globalOpen() ? closePanel() : openGlobalPanel(); }
+});
+
+const intro=document.getElementById('intro');
+document.getElementById('begin').addEventListener('click', async ()=>{
+  if(!actx) initAudio();
+  if(actx.state==='suspended') await actx.resume();
+  started=true;
+  intro.classList.add('gone');
+  poke();
+  hint.classList.add('show'); setTimeout(()=>hint.classList.remove('show'),5000);
+});
+</script>
+</body>
+</html>
